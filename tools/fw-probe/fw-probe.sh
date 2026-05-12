@@ -28,14 +28,30 @@ done
 [ -n "$HIDRAW" ] || { echo "ERR: Vader 5 Pro (37d7:2401) not found on iface 1. Plug it in, press a button to wake it, and retry."; exit 1; }
 echo "probing $HIDRAW"
 
-# 2. Best-effort release of padctl (a userspace daemon that holds this
-#    hidraw exclusively). No-op if padctl isn't installed or not active.
-#    If you use a different daemon to manage the controller, stop it
-#    before running this script.
+# 2. Best-effort release of padctl (a userspace daemon that may be
+#    writing to this hidraw concurrently). No-op if padctl isn't
+#    installed or not active. If you use a different daemon to manage
+#    the controller, stop it before running this script.
+#
+#    When this script is launched via sudo, `systemctl --user` would
+#    otherwise target root's user manager — which typically has no
+#    padctl unit and silently does nothing. Drop back to SUDO_USER so
+#    we always talk to the manager that owns the daemon.
+user_systemctl() {
+    if [ -n "${SUDO_USER:-}" ] && [ "$(id -u)" = "0" ]; then
+        local uid
+        uid=$(id -u "$SUDO_USER")
+        sudo -u "$SUDO_USER" XDG_RUNTIME_DIR="/run/user/$uid" \
+            systemctl --user "$@"
+    else
+        systemctl --user "$@"
+    fi
+}
+
 padctl_was_running=0
-if systemctl --user is-active --quiet padctl.service 2>/dev/null; then
+if user_systemctl is-active --quiet padctl.service 2>/dev/null; then
     padctl_was_running=1
-    systemctl --user stop padctl.service
+    user_systemctl stop padctl.service
 fi
 
 # 3. Query firmware ident over HID and decode the 32-byte response.
@@ -121,5 +137,5 @@ PY
 
 # 4. Restart padctl only if we stopped it.
 if [ "$padctl_was_running" = "1" ]; then
-    systemctl --user start padctl.service
+    user_systemctl start padctl.service
 fi

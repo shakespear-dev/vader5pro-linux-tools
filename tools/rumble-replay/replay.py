@@ -214,18 +214,42 @@ class PadctlGuard:
         self.enabled = enabled
         self.was_running = False
 
+    def _systemctl(self, *args: str) -> subprocess.CompletedProcess:
+        """Run `systemctl --user <args>` against the invoking user's manager.
+
+        When the script is launched via `sudo`, the Python process runs as
+        root and `systemctl --user` would otherwise target root's user
+        manager — which typically has no padctl unit. Drop back to
+        SUDO_USER so we always talk to the manager that actually owns the
+        daemon.
+        """
+        cmd = ["systemctl", "--user", *args]
+        sudo_user = os.environ.get("SUDO_USER")
+        if sudo_user and os.geteuid() == 0:
+            try:
+                import pwd
+                uid = pwd.getpwnam(sudo_user).pw_uid
+                cmd = [
+                    "sudo", "-u", sudo_user,
+                    f"XDG_RUNTIME_DIR=/run/user/{uid}",
+                    *cmd,
+                ]
+            except (KeyError, ImportError):
+                pass  # fall back to bare systemctl --user
+        return subprocess.run(cmd, capture_output=True, text=True)
+
     def __enter__(self) -> "PadctlGuard":
         if not self.enabled:
             return self
-        r = subprocess.run(
-            ["systemctl", "--user", "is-active", "padctl"],
-            capture_output=True, text=True,
-        )
+        r = self._systemctl("is-active", "padctl")
         self.was_running = (r.stdout.strip() == "active")
         if self.was_running:
             print("[guard] stopping padctl.service (user)…", file=sys.stderr)
-            subprocess.run(["systemctl", "--user", "stop", "padctl"], check=False)
-            time.sleep(0.5)  # give the daemon a beat to release the fd
+            self._systemctl("stop", "padctl")
+            # systemctl stop is synchronous, but the daemon may need a
+            # moment more to fully close its hidraw fd. Caller polls
+            # find_hidraw_holders below to confirm release.
+            time.sleep(0.3)
         else:
             print("[guard] padctl.service not active, nothing to stop",
                   file=sys.stderr)
@@ -234,7 +258,7 @@ class PadctlGuard:
     def __exit__(self, *exc) -> None:
         if self.enabled and self.was_running:
             print("[guard] restarting padctl.service (user)…", file=sys.stderr)
-            subprocess.run(["systemctl", "--user", "start", "padctl"], check=False)
+            self._systemctl("start", "padctl")
 
 
 def wait_for(target_mono_ns: int) -> None:
@@ -361,7 +385,14 @@ def main() -> None:
     try:
         with PadctlGuard(args.stop_padctl):
             if args.device:
-                holders = find_hidraw_holders(args.device)
+                # After --stop-padctl, the daemon may need a brief moment
+                # more to actually close its hidraw fd. Poll up to 3 s.
+                deadline = time.monotonic() + (3.0 if args.stop_padctl else 0.0)
+                while True:
+                    holders = find_hidraw_holders(args.device)
+                    if not holders or time.monotonic() >= deadline:
+                        break
+                    time.sleep(0.1)
                 if holders and not args.force:
                     msg = ", ".join(f"pid={pid}({c})" for pid, c in holders)
                     sys.exit(

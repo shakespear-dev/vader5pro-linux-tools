@@ -54,7 +54,7 @@ for arg in "$@"; do
         --all)          DO_RECOVER=1; DO_INSTALL_UDEV=1 ;;
         --force)        DO_FORCE=1 ;;
         -h|--help)
-            sed -n '2,42p' "$0" | sed 's/^# \?//'
+            sed -n '2,40p' "$0" | sed 's/^# \?//'
             exit 0
             ;;
         *) echo "ERR: unknown arg: $arg" >&2; exit 1 ;;
@@ -279,6 +279,10 @@ if [ "$DO_RECOVER" = "1" ]; then
     done
 
     # --- Post-Plan-A scan ---
+    # USB re-enumeration of the hub's children isn't instantaneous after
+    # rebind/authorize-toggle. Give the kernel up to 5 s to bring the
+    # dongle back before declaring Plan A a failure and escalating.
+    wait_for_flydigi 5 >/dev/null 2>&1 || true
     echo
     echo "  Post-Plan-A scan:"
     POST_FOUND=0
