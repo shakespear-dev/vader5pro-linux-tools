@@ -1,0 +1,98 @@
+name: Bug report
+description: A reproducible bug in one of the shipped tools.
+title: "[bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to file a bug. Please fill out every
+        section — bug reports without a reproduction will be closed.
+
+        If you have a question or want general help, please use
+        [Discussions](https://github.com/shakespear-dev/vader5pro-linux-tools/discussions)
+        instead of opening an issue.
+
+  - type: dropdown
+    id: tool
+    attributes:
+      label: Which tool?
+      options:
+        - tools/fw-probe
+        - tools/usb-resume-recovery
+        - tools/steam-extras
+        - tools/rumble-replay
+        - other / not sure
+    validations:
+      required: true
+
+  - type: input
+    id: controller
+    attributes:
+      label: Controller model
+      description: Flydigi model name. Vader 5 Pro is the only tested target; other models are best-effort.
+      placeholder: "Flydigi Vader 5 Pro"
+    validations:
+      required: true
+
+  - type: input
+    id: distro
+    attributes:
+      label: Distro and version
+      placeholder: "Bazzite stable (Fedora 43 base)"
+    validations:
+      required: true
+
+  - type: input
+    id: kernel
+    attributes:
+      label: Kernel
+      description: Output of `uname -r`.
+      placeholder: "6.17.7"
+    validations:
+      required: true
+
+  - type: textarea
+    id: command
+    attributes:
+      label: Exact command(s) you ran
+      description: Full command line, including flags.
+      render: shell
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected to happen
+    validations:
+      required: true
+
+  - type: textarea
+    id: actual
+    attributes:
+      label: What actually happened
+      description: Include the script's own output (stdout + stderr).
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant kernel / journal output (if any)
+      description: |
+        For USB / suspend / hidraw issues, paste the relevant lines from
+        `journalctl -k --since "1h ago"`. Trim anything unrelated.
+      render: shell
+    validations:
+      required: false
+
+  - type: checkboxes
+    id: ack
+    attributes:
+      label: Acknowledgements
+      options:
+        - label: I have read the README disclaimer and accept that I run these tools at my own risk.
+          required: true
+        - label: I have searched existing issues and Discussions for duplicates.
+          required: true

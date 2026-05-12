@@ -1,0 +1,45 @@
+name: lint
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  shellcheck:
+    name: shellcheck
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run shellcheck on all shell scripts
+        run: |
+          set -euo pipefail
+          mapfile -t files < <(find tools -type f -name '*.sh')
+          if [ "${#files[@]}" -eq 0 ]; then
+            echo "no shell scripts found"
+            exit 0
+          fi
+          printf 'checking: %s\n' "${files[@]}"
+          shellcheck --severity=warning "${files[@]}"
+
+  pycompile:
+    name: python py_compile
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Compile all Python sources
+        run: |
+          set -euo pipefail
+          mapfile -t files < <(find tools -type f -name '*.py')
+          if [ "${#files[@]}" -eq 0 ]; then
+            echo "no python sources found"
+            exit 0
+          fi
+          printf 'compiling: %s\n' "${files[@]}"
+          python -m py_compile "${files[@]}"
